@@ -25,16 +25,26 @@
       datasets: [
         {label: 'Observed', data: [...observed.map(x => x.co2), ...future.map(() => null)],
          borderColor: '#2877a6', backgroundColor: '#2877a6', pointRadius: 0, tension: 0.15},
-        {label: 'Projected', data: [...observed.slice(0, -1).map(() => null), observed.at(-1).co2, ...future.map(x => x.co2)],
-         borderColor: '#d97706', borderDash: [6, 4], pointRadius: 0, tension: 0.15}
+        {label: 'Linear regression', data: [...observed.slice(0, -1).map(() => null), observed.at(-1).co2, ...future.map(x => x.co2)],
+         borderColor: '#d97706', borderDash: [6, 4], pointRadius: 0, tension: 0.15},
+        {label: '7-day seasonal baseline', data: [...observed.map(() => null), ...future.map(x => x.seasonal_co2)],
+         borderColor: '#1b8b69', borderDash: [3, 3], pointRadius: 0, tension: 0.15}
       ]
     }, options: options('Forecast')
   });
   new Chart(document.getElementById('validation-chart'), {
     type: 'line', data: {labels: holdout.map(x => x.date), datasets: [
       {label: 'Actual', data: holdout.map(x => x.actual), borderColor: '#2877a6', pointRadius: 1},
-      {label: 'Predicted', data: holdout.map(x => x.predicted), borderColor: '#d97706', borderDash: [6, 4], pointRadius: 1}
+      {label: 'Linear regression', data: holdout.map(x => x.predicted), borderColor: '#d97706', borderDash: [6, 4], pointRadius: 1},
+      {label: '7-day seasonal baseline', data: holdout.map(x => x.seasonal_predicted), borderColor: '#1b8b69', borderDash: [3, 3], pointRadius: 1}
     ]}, options: options('Validation')
+  });
+  new Chart(document.getElementById('accuracy-chart'), {
+    type: 'bar',
+    data: {labels: ['Linear regression', '7-day seasonal baseline'], datasets: [
+      {label: 'MAE (short tons/day)', data: [data.mae, data.seasonal_mae], backgroundColor: ['#d97706', '#1b8b69']}
+    ]},
+    options: {...options('Accuracy comparison'), scales: {y: {beginAtZero: true, title: {display: true, text: 'Mean absolute error (short tons/day)'}}, x: {}}}
   });
   const scenario = new Chart(document.getElementById('scenario-chart'), {
     type: 'line', data: {labels: future.map(x => x.date), datasets: [
