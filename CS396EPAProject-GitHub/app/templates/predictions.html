@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CO₂ Predictions - epaData</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='predictions.css') }}">
+</head>
+<body>
+  <h1>epaData</h1>
+  <h2>CO₂ Emissions Predictions</h2>
+  <nav class="page-nav" aria-label="Main navigation">
+    <a href="{{ url_for('main.home') }}">Home</a>
+    <a href="{{ url_for('main.index') }}">Annual Emissions</a>
+    <a href="{{ url_for('main.daily') }}">Daily Data</a>
+    <a href="{{ url_for('main.traci') }}">TRACI 2.2</a>
+            <a href="{{ url_for('main.traci_impacts') }}">Impact Assessment</a>
+    <a href="{{ url_for('main.upload') }}">Upload Data</a>
+    <span class="current-page" aria-current="page">Predictions</span>
+  </nav>
+  <main class="page-content predictions-page">
+    <section class="page-intro">
+      <p class="page-eyebrow">EPA DATA EXPLORER</p>
+      <h3>CO₂ forecast, model comparison &amp; sensitivity explorer</h3>
+      <p>Compare Linear Regression and Ridge Regression against a 7-day seasonal baseline on the same held-out dates, explore future emissions, and analyze operational input scenarios with a fitted model.</p>
+    </section>
+    <form class="prediction-filters" method="get" action="{{ url_for('main.predictions') }}">
+      <label for="facility_id">Facility</label>
+      <select name="facility_id" id="facility_id">
+        {% for id, name in facilities %}
+          <option value="{{ id }}" {% if id == selected_facility %}selected{% endif %}>{{ name or 'Unknown facility' }} ({{ id }})</option>
+        {% endfor %}
+      </select>
+      <label for="horizon">Forecast horizon</label>
+      <select name="horizon" id="horizon">
+        {% for d in (7, 30, 90) %}
+          <option value="{{ d }}" {% if d == horizon %}selected{% endif %}>{{ d }} days</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Generate forecast</button>
+    </form>
+    {% if error %}
+      <section class="prediction-panel" role="status"><h3>More data needed</h3><p>{{ error }}</p>
+      <p>For reliable results, import at least 45 dated observations for a facility, preferably several years of daily CAMPD data.</p></section>
+    {% endif %}
+    {% if result %}
+      <section class="prediction-metrics" aria-label="Forecast evaluation metrics">
+        <div><small>MAE · held-out dates</small><strong>{{ '{:,.2f}'.format(result.mae) }}</strong><span>CO₂ short tons / day</span></div>
+        <div><small>RMSE · held-out dates</small><strong>{{ '{:,.2f}'.format(result.rmse) }}</strong><span>CO₂ short tons / day</span></div>
+        <div><small>Ridge regression MAE</small><strong>{{ '{:,.2f}'.format(result.ridge_mae) }}</strong><span>CO₂ short tons / day</span></div>
+        <div><small>Seasonal baseline MAE</small><strong>{{ '{:,.2f}'.format(result.seasonal_mae) }}</strong><span>CO₂ short tons / day</span></div>
+        <div><small>Daily observations</small><strong>{{ result.observations }}</strong><span>{{ result.coverage }}% calendar coverage</span></div>
+      </section>
+      <section class="prediction-panel">
+        <h3>Observed and projected daily CO₂</h3>
+        <p>Compare observed emissions with Linear Regression, Ridge Regression, and the 7-day seasonal baseline. The seasonal model repeats the latest observed value for each day of the week. All values are CO₂ short tons per day.</p>
+        <div class="prediction-chart-wrap"><canvas id="forecast-chart" role="img" aria-label="Historical daily CO2 emissions and projected daily emissions"></canvas></div>
+      </section>
+      <section class="prediction-panel">
+        <h3>Model accuracy comparison</h3>
+        <p>All three methods are evaluated against the same held-out observations. Lower mean absolute error (MAE) is better. Linear Regression RMSE: {{ '{:,.2f}'.format(result.rmse) }}; Ridge Regression RMSE: {{ '{:,.2f}'.format(result.ridge_rmse) }}; seasonal baseline RMSE: {{ '{:,.2f}'.format(result.seasonal_rmse) }} CO₂ short tons/day.</p>
+        <div class="prediction-chart-wrap"><canvas id="accuracy-chart" role="img" aria-label="Mean absolute error comparison of linear regression, ridge regression and seasonal baseline"></canvas></div>
+      </section>
+      {% if sensitivity %}
+      <section class="prediction-panel" id="operational-sensitivity">
+        <h3>Operational CO₂ sensitivity &amp; scenarios</h3>
+        <p>Using a separate Ridge Regression fitted to <strong>gross load, heat input, and operating time</strong>, change one input while holding the other two at the median observed facility-day. This is a model-response experiment, <strong>not a causal estimate or a future forecast</strong>.</p>
+        <p>Model validation: {{ sensitivity.train_days }} training dates, {{ sensitivity.test_days }} held-out dates; MAE {{ '{:,.2f}'.format(sensitivity.mae) }}, RMSE {{ '{:,.2f}'.format(sensitivity.rmse) }} CO₂ short tons/day. Data: {{ sensitivity.training_start }}–{{ sensitivity.test_end }}.</p>
+        <div class="sensitivity-controls">
+          <label for="sensitivity-variable">Vary one input</label>
+          <select id="sensitivity-variable">
+            <option value="gross_load">Gross load (MWh)</option>
+            <option value="heat_input">Heat input (mmBtu)</option>
+            <option value="operating_time">Operating time (unit-hours/day)</option>
+          </select>
+          <label for="sensitivity-percent">Change from median baseline: <strong id="sensitivity-percent-label">+10%</strong></label>
+          <input id="sensitivity-percent" type="range" min="-30" max="30" step="5" value="10">
+        </div>
+        <div class="scenario-cards">
+          <div><small>Baseline model estimate</small><strong id="sensitivity-baseline"></strong><span>CO₂ short tons/day</span></div>
+          <div><small>Selected scenario estimate</small><strong id="sensitivity-estimate"></strong><span>CO₂ short tons/day</span></div>
+          <div><small>Absolute change</small><strong id="sensitivity-difference"></strong><span>CO₂ short tons/day</span></div>
+          <div><small>Percentage change</small><strong id="sensitivity-difference-pct"></strong><span>vs baseline</span></div>
+        </div>
+        <p id="sensitivity-operating-values" class="sensitivity-description"></p>
+        <p id="sensitivity-warning" class="prediction-warning" role="status" hidden></p>
+        <h4>Sensitivity curve: one variable at a time</h4>
+        <p>The dashed lines and reference point mark the median-input baseline. Orange points are outside the observed range of the selected input.</p>
+        <div class="prediction-chart-wrap"><canvas id="sensitivity-curve" role="img" aria-label="CO2 prediction response as one operating input varies"></canvas></div>
+        <h4>Scenario comparison</h4>
+        <p>Compare baseline, -10%, +10%, and the selected custom scenario; the other two inputs stay fixed.</p>
+        <div class="prediction-chart-wrap"><canvas id="sensitivity-scenarios" role="img" aria-label="Baseline versus named operational model scenarios"></canvas></div>
+        <button type="button" id="sensitivity-export" class="prediction-export">Export scenarios CSV</button>
+        <button type="button" id="sensitivity-image" class="prediction-export">Download sensitivity chart PNG</button>
+        {% for note in sensitivity.notes %}<p class="prediction-note">{{ note }}</p>{% endfor %}
+      </section>
+      <script id="sensitivity-data" type="application/json">{{ sensitivity|tojson }}</script>
+      {% elif sensitivity_error %}
+      <section class="prediction-panel"><h3>Operational sensitivity unavailable</h3><p>{{ sensitivity_error }}</p><p>The separate operational model needs complete facility-day CO₂, gross load, heat input and operating-time measurements.</p></section>
+      {% endif %}
+      <section class="prediction-panel">
+        <h3>Holdout performance: actual versus predicted</h3>
+        <p>The oldest {{ result.train_days }} observed days train the regression models and establish the seasonal reference; the newest {{ result.test_days }} days are reserved for testing. No held-out emissions are used to build the seasonal reference. All three methods then use all historical observations to predict future dates.</p>
+        <div class="prediction-chart-wrap"><canvas id="validation-chart" role="img" aria-label="Measured and forecast CO2 emissions on held-out dates"></canvas></div>
+      </section>
+      <section class="prediction-panel">
+        <h3>How to interpret this</h3>
+        <p>Models: Linear Regression on calendar trend and day of week; Ridge Regression on standardized versions of the same features (alpha={{ result.ridge_alpha }}); seasonal baseline repeating each weekday's latest observed emissions. Data: {{ result.start_date }} through {{ result.last_date }}. Missing observation dates are excluded rather than treated as zero. Results are projections, not official EPA forecasts or prediction intervals.</p>
+        {% for note in result.notes %}<p class="prediction-warning">{{ note }}</p>{% endfor %}
+        <p>Weather, fuel changes, outages and future power demand are not included. Longer forecasting horizons may be much less reliable. Compare all three methods' holdout MAE before relying on any forecast.</p>
+      </section>
+      <script id="prediction-data" type="application/json">{{ result|tojson }}</script>
+      <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+      <script src="{{ url_for('static', filename='predictions.js') }}" defer></script>
+    {% endif %}
+  </main>
+</body>
+</html>

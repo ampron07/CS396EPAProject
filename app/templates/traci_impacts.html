@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACI Impact Assessment - epaData</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='traci_impacts.css') }}">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+<script src="{{ url_for('static',filename='traci_impacts.js') }}" defer></script>
+</head><body>
+<h1>epaData</h1><h2>CAMPD × TRACI 2.2 Impact Assessment</h2>
+<nav class="page-nav" aria-label="Main navigation">
+<a href="{{ url_for('main.home') }}">Home</a>
+<a href="{{ url_for('main.index') }}">Annual Emissions</a>
+<a href="{{ url_for('main.daily') }}">Daily Data</a>
+<a href="{{ url_for('main.traci') }}">TRACI Factors</a>
+<span class="current-page" aria-current="page">Impact Assessment</span>
+<a href="{{ url_for('main.predictions') }}">Predictions</a>
+<a href="{{ url_for('main.upload') }}">Upload Data</a>
+</nav>
+<main class="page-content impact-page">
+<section class="page-intro">
+<p class="page-eyebrow">MEASURED EMISSIONS × VERIFIED CHARACTERIZATION FACTORS</p>
+<h3>Potential environmental impact indicators</h3>
+<p>Facility emissions in short tons are converted to kilograms (× 907.18474), then multiplied by exact TRACI 2.2 air-emission factors. Results compare <strong>potential impacts</strong>, not actual exposure, illnesses, or proven environmental damage. Annual and daily source tables are never summed together.</p>
+</section>
+<form class="impact-filters" method="get" action="{{ url_for('main.traci_impacts') }}">
+<label>Data source<select name="source"><option value="daily" {% if source=='daily' %}selected{% endif %}>Daily CAMPD records</option><option value="annual" {% if source=='annual' %}selected{% endif %}>Annual CAMPD records</option></select></label>
+<label>Impact category<select name="category">{% for key,desc in category_options.items() %}<option value="{{ key }}" {% if key==category %}selected{% endif %}>{{ desc[0] }} ({{ desc[1] }})</option>{% endfor %}</select></label>
+<label>Reporting year<select name="year"><option value="">All available</option>{% for option in years %}<option value="{{ option }}" {% if option==year %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+<label>State<select name="state"><option value="">All states</option>{% for option in states %}<option value="{{ option }}" {% if option==state %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+<label>Facility ID (optional)<input name="facility_id" type="number" min="0" value="{{ facility_id if facility_id is not none else '' }}" placeholder="e.g. 12345"></label>
+<button type="submit">Calculate impacts</button>
+</form>
+<section class="impact-panel">
+<div class="impact-toolbar"><div><h3>{{ category_title }}</h3><p>Output: {{ category_unit }} · TRACI version 2.2 · {{ source|capitalize }} records · {{ total_facilities }} facilities</p></div>
+<a class="impact-export" href="{{ url_for('main.export_traci_impacts',**params) }}">Export detailed CSV</a></div>
+{% if chart_rows %}
+<div id="impact-chart" aria-label="Top fifteen facilities by potential {{ category_title }}"></div>
+<script type="application/json" id="impact-chart-data">[
+{% for r in chart_rows %}
+  {"facility": {{ (r.facility_name ~ ' (' ~ (r.facility_id|string) ~ ')') | tojson }},
+   "value": {{ r.total | tojson }}}{% if not loop.last %},{% endif %}
+{% endfor %}
+]</script>
+<p class="impact-note">The chart ranks the top 15 facilities in the filtered result. Use its camera icon to export a PNG image.</p>
+{% else %}
+<p class="impact-warning">No calculable impacts for this selection. Import CAMPD and TRACI data, and check that matching substances have a factor for the selected category.</p>
+{% endif %}
+</section>
+<section class="impact-panel">
+<h3>Facility impacts</h3>
+<div class="impact-table-wrap"><table><thead><tr><th>Facility</th><th>State</th><th>Records</th><th>Impact ({{ category_unit }})</th><th>Impact / MWh</th><th>Excluded contributions</th></tr></thead><tbody>
+{% for r in results %}<tr><td>{{ r.facility_name }} ({{ r.facility_id }})</td><td>{{ r.state_code }}</td><td>{{ '{:,}'.format(r.row_count) }}</td><td>{{ '{:,.4g}'.format(r.total) if r.total is not none else 'Unavailable' }}</td><td>{{ '{:,.4g}'.format(r.intensity) if r.intensity is not none else 'N/A' }}</td><td>{{ '; '.join(r.excluded) if r.excluded else 'None' }}</td></tr>{% else %}<tr><td colspan="6">No emissions records match the current filters.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+<section class="impact-panel">
+<h3>Factor provenance and included pollutants</h3>
+<p>Only exact chemical names and CAS identifiers from your imported TRACI 2.2 workbook are used. Missing factors are excluded, not guessed or treated as zero.</p>
+<div class="impact-table-wrap"><table><thead><tr><th>CAMPD pollutant</th><th>Exact TRACI substance</th><th>CAS</th><th>Factor ({{ category_unit }}/kg emitted)</th><th>Status</th></tr></thead><tbody>
+{% for code, data in [('co2','CO₂'),('so2','SO₂'),('nox','NOₓ')] %}
+{% set f=factors.get(code) %}{% set v=f['factors'].get(category) if f else none %}
+<tr><td>{{ data }}</td><td>{{ f['name'] if f else 'Not uniquely matched' }}</td><td>{{ f['cas'] if f else '—' }}</td><td>{{ '{:.7g}'.format(v) if v is not none else '—' }}</td><td>{{ 'Included when emissions available' if v is not none else 'Excluded: no verified factor' }}</td></tr>
+{% endfor %}</tbody></table></div>
+<p class="impact-note"><strong>Missing data:</strong> Null emissions are not assumed to be zero. An unavailable impact is shown when none of the selected category’s pollutant contributions can be calculated. Impact/MWh requires positive reported gross load. Use only same-category impacts for comparisons; different impact categories have incompatible units.</p>
+</section>
+</main></body></html>

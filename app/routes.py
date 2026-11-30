@@ -281,6 +281,102 @@ def build_daily_query(
     return query
 
 
+# Descriptive summaries use the entire filtered dataset, not only the current page.
+# Undefined intensity/heat-rate values remain None (never zero).
+DAILY_STAT_VARIABLES = {
+    "co2_mass": (DailyRecord.co2_mass, "CO₂ emissions", "short tons"),
+    "so2_mass": (DailyRecord.so2_mass, "SO₂ emissions", "short tons"),
+    "nox_mass": (DailyRecord.nox_mass, "NOₓ emissions", "short tons"),
+    "gross_load": (DailyRecord.gross_load, "Gross load", "MWh"),
+    "heat_input": (DailyRecord.heat_input, "Heat input", "MMBtu"),
+}
+
+
+def build_daily_descriptive(session, query, variable="co2_mass"):
+    import numpy as np
+    from sqlalchemy import case
+
+    variable = variable if variable in DAILY_STAT_VARIABLES else "co2_mass"
+    column, label, unit = DAILY_STAT_VARIABLES[variable]
+    ids = query.with_entities(DailyRecord.id).order_by(None).subquery()
+    filter_by_ids = DailyRecord.id.in_(session.query(ids.c.id))
+
+    counts = session.query(
+        func.count(DailyRecord.id),
+        func.count(column),
+    ).filter(filter_by_ids).one()
+    total, valid = int(counts[0]), int(counts[1])
+
+    # Select only the chosen numerical column, not the entire record objects.
+    values = np.fromiter(
+        (v for (v,) in session.query(column)
+         .filter(filter_by_ids, column.isnot(None)).yield_per(10000)),
+        dtype=float,
+    )
+    values = values[np.isfinite(values)]
+    valid = int(values.size)
+
+    statistics = None
+    histogram = []
+    if valid:
+        q1, median, q3 = np.percentile(values, [25, 50, 75])
+        statistics = {
+            "count": valid, "missing": total - valid,
+            "mean": float(np.mean(values)),
+            "median": float(median),
+            "std": float(np.std(values, ddof=1)) if valid > 1 else None,
+            "minimum": float(np.min(values)),
+            "maximum": float(np.max(values)),
+            "q1": float(q1), "q3": float(q3),
+            "iqr": float(q3-q1),
+        }
+        frequencies, boundaries = np.histogram(values, bins=10)
+        biggest = max(int(frequencies.max()), 1)
+        histogram = [
+            {"label": f"{boundaries[i]:,.1f} – {boundaries[i+1]:,.1f}",
+             "count": int(freq), "height": round(int(freq)*100/biggest, 1)}
+            for i, freq in enumerate(frequencies)
+        ]
+
+    # Only rows with both a valid mass or input and strictly positive load
+    # contribute to the respective normalized indicator.
+    co2_pair = (DailyRecord.co2_mass.isnot(None)) & (DailyRecord.gross_load > 0)
+    heat_pair = (DailyRecord.heat_input.isnot(None)) & (DailyRecord.gross_load > 0)
+    totals = session.query(
+        func.sum(case((co2_pair, DailyRecord.co2_mass), else_=0)),
+        func.sum(case((co2_pair, DailyRecord.gross_load), else_=0)),
+        func.count(case((co2_pair, 1))),
+        func.sum(case((heat_pair, DailyRecord.heat_input), else_=0)),
+        func.sum(case((heat_pair, DailyRecord.gross_load), else_=0)),
+        func.count(case((heat_pair, 1))),
+    ).filter(filter_by_ids).one()
+    co2_load = float(totals[1] or 0)
+    heat_load = float(totals[4] or 0)
+    indicators = {
+        "co2_intensity": float(totals[0]) / co2_load if co2_load > 0 else None,
+        "heat_rate": float(totals[3]) / heat_load if heat_load > 0 else None,
+        "co2_records": int(totals[2]),
+        "heat_records": int(totals[5]),
+    }
+
+    leaders = (
+        session.query(DailyRecord.facility_name,
+                      DailyRecord.state_code,
+                      func.sum(DailyRecord.co2_mass).label("co2_total"))
+        .filter(filter_by_ids, DailyRecord.co2_mass.isnot(None))
+        .group_by(DailyRecord.facility_id, DailyRecord.facility_name, DailyRecord.state_code)
+        .order_by(func.sum(DailyRecord.co2_mass).desc())
+        .limit(10).all()
+    )
+    top_facilities = [
+        {"facility": name or "Unknown facility", "state": state or "—",
+         "co2": float(amount)} for name, state, amount in leaders
+    ]
+    return {"variable": variable, "label": label, "unit": unit,
+            "total": total, "stats": statistics, "histogram": histogram,
+            "indicators": indicators, "top_facilities": top_facilities}
+
+
 def build_daily_chart(session, query, view):
 
     if view == "month":
@@ -713,6 +809,9 @@ def daily():
             fuel=fuel,
             co2_min=co2_min,
         )
+
+        stat_variable = request.args.get("stat_variable", "co2_mass")
+        descriptive = build_daily_descriptive(session, query, stat_variable)
 
         emissions_chart = build_daily_chart(
             session=session,
@@ -1352,6 +1451,7 @@ def daily():
             sort=sort,
             direction=direction,
             emissions_chart=emissions_chart,
+            descriptive=descriptive,
         )
 
     finally:
@@ -2322,6 +2422,7 @@ def download_daily():
 def predictions():
     """Historical-date trend projection with transparent scenario sensitivity."""
     from app.predictions import make_forecast
+    from app.sensitivity import make_sensitivity
 
     horizon = int_or_none(request.args.get('horizon'))
     if horizon not in (7, 30, 90):
@@ -2343,6 +2444,8 @@ def predictions():
             facility_id = facilities[0][0] if facilities else None
         result = None
         error = None
+        sensitivity = None
+        sensitivity_error = None
         if facility_id is None:
             error = 'No daily emissions records found. Import a CAMPD daily CSV to see predictions.'
         else:
@@ -2359,8 +2462,38 @@ def predictions():
                 result = make_forecast(daily_rows, horizon)
             except ValueError as exc:
                 error = str(exc)
+            # Exclude incomplete unit-days BEFORE aggregation so missing
+            # measurements do not silently turn into zeros in SQLite SUM().
+            operational_rows = (
+                session.query(
+                    DailyRecord.date,
+                    func.sum(DailyRecord.gross_load),
+                    func.sum(DailyRecord.heat_input),
+                    func.sum(DailyRecord.operating_time),
+                    func.sum(DailyRecord.co2_mass),
+                )
+                .filter(DailyRecord.facility_id == facility_id)
+                .filter(DailyRecord.date.isnot(None))
+                .filter(DailyRecord.gross_load.isnot(None))
+                .filter(DailyRecord.heat_input.isnot(None))
+                .filter(DailyRecord.operating_time.isnot(None))
+                .filter(DailyRecord.co2_mass.isnot(None))
+                .group_by(DailyRecord.date)
+                .order_by(DailyRecord.date)
+                .all()
+            )
+            try:
+                sensitivity = make_sensitivity(operational_rows)
+            except ValueError as exc:
+                sensitivity_error = str(exc)
         return render_template('predictions.html', facilities=facilities,
                                selected_facility=facility_id, horizon=horizon,
-                               result=result, error=error)
+                               result=result, error=error,
+                               sensitivity=sensitivity, sensitivity_error=sensitivity_error)
     finally:
         session.close()
+
+
+# Register CAMPD × TRACI impact assessment views.
+from app.traci_impact_routes import register_impact_routes
+register_impact_routes(main)
