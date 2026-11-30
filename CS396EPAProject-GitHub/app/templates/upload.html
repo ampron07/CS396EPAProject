@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Data - epaData</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <h1>epaData</h1>
+    <h2>Upload EPA Data</h2>
+
+    <nav class="page-nav" aria-label="Main navigation">
+        <a href="{{ url_for('main.home') }}">Home</a>
+        <a href="{{ url_for('main.index') }}">Annual Emissions</a>
+        <a href="{{ url_for('main.daily') }}">Daily Data</a>
+        <a href="{{ url_for('main.traci') }}">TRACI 2.2</a>
+            <a href="{{ url_for('main.traci_impacts') }}">Impact Assessment</a>
+        <span class="current-page" aria-current="page">Upload Data</span>
+            <a href="{{ url_for('main.predictions') }}">Predictions</a>
+    </nav>
+
+    <main class="page-content upload-content">
+        {% if message %}
+            <p class="success" role="status">{{ message }}</p>
+        {% endif %}
+
+        {% if error %}
+            <p class="error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <section class="page-intro">
+            <p class="page-eyebrow">DATA MANAGEMENT</p>
+            <h3>Add EPA records</h3>
+            <p>Import emissions CSV files or the TRACI 2.2 Excel workbook into your local database.</p>
+        </section>
+
+        <form
+            class="upload-form"
+            method="POST"
+            action="{{ url_for('main.upload') }}"
+            enctype="multipart/form-data"
+        >
+            <div class="upload-field">
+                <label for="data_type">Data type</label>
+                <select id="data_type" name="data_type">
+                    <option value="annual">Annual Emissions</option>
+                    <option value="daily">Daily Emissions</option>
+                    <option value="traci">TRACI 2.2 Substances</option>
+                </select>
+            </div>
+
+            <div class="upload-field">
+                <label for="import_mode">Import mode</label>
+                <select id="import_mode" name="import_mode">
+                    <option value="replace">Replace Existing Data</option>
+                    <option value="append">Add to Existing Data</option>
+                </select>
+            </div>
+
+            <div class="upload-field upload-file-field">
+                <label for="file">Data file</label>
+                <input
+                    type="file"
+                    id="file"
+                    name="file"
+                    accept=".csv,.xlsx"
+                    required
+                >
+                <span class="field-hint">Use CSV for annual or daily emissions, or the TRACI 2.2 .xlsx workbook.</span>
+            </div>
+
+            <button type="submit">Upload Data</button>
+        </form>
+
+        <aside class="upload-note">
+            <strong>Before you upload</strong>
+            <p>Replace Existing Data removes the current records of the selected type before importing. TRACI imports require the TRACI 2.2 workbook format.</p>
+        </aside>
+    </main>
+</body>
+
+</html>

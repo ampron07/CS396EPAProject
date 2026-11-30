@@ -16,3 +16,11 @@
 #generation-change {display: block; width: min(100%, 550px); margin: 14px 0; accent-color: #245b82;}
 .prediction-warning {border-left: 3px solid #d97706; padding: 10px; background: #fff7ed;}
 @media (max-width: 600px) {.prediction-panel {padding: 14px;} .prediction-chart-wrap {height: 260px;}}
+
+.sensitivity-controls {display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:16px 0;}
+.sensitivity-controls label {font-weight:600;}
+.sensitivity-controls select {padding:9px;border:1px solid #c9d7e3;border-radius:6px;}
+#sensitivity-percent {width:min(100%,360px);accent-color:#245b82;}
+.prediction-export {background:#245b82;color:white;border:0;padding:10px 14px;margin:6px 8px 8px 0;border-radius:6px;cursor:pointer;}
+.prediction-note {border-left:3px solid #8da9bd;padding:7px 12px;background:#f6f9fc;}
+.sensitivity-description {font-weight:600;}

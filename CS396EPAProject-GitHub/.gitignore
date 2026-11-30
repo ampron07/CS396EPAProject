@@ -1,0 +1,17 @@
+# Created by venv; see https://docs.python.org/3/library/venv.html
+venv/
+.venv/
+.env
+__pycache__/
+*.pyc
+*.db
+# Downloaded EPA data files (too large for GitHub)
+data/*
+!data/traci_2_2.xlsx
+
+Daily Emissions 2026.csv
+
+CAMPD_2025.csv
+Daily Emissions 2026.csv
+CAMPD_2025.csv
+CAMPD_2025.csv

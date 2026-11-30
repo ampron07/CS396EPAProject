@@ -169,3 +169,79 @@ coefficient. Results are illustrative estimates, not official EPA forecasts.
 
 Install updated dependencies with `python -m pip install -r requirements.txt`.
 The requirements file has been converted from UTF-16 to UTF-8 for standard pip.
+
+## Phase 2 operational sensitivity analysis
+
+The Predictions page now includes a **separate operational Ridge regression** for
+one-variable-at-a-time (OAT) scenario analysis. The original date-based Linear
+Regression, Ridge Regression and seasonal-baseline forecasts remain unchanged.
+
+For the selected facility, the operational model aggregates complete unit-day
+records into daily gross load (MWh), heat input (mmBtu), operating time (sum of
+unit operating hours), and CO₂ mass (short tons). Rows with missing required
+values are excluded before aggregation. A complete facility-day has at least
+one complete unit record; individual unit-days with missing values are excluded
+and totals for those dates may therefore be incomplete. The model requires
+45 usable facility-days, fits a StandardScaler + Ridge(alpha=10) pipeline,
+and tests on the newest 20% of days chronologically (MAE/RMSE).
+
+After validation, the model is refit on all available complete observations.
+Its default baseline is the median observed value of each of the three inputs.
+A user selects one input and a change from -30% to +30% in 5% increments;
+all other inputs stay fixed. The dashboard reports baseline and scenario CO₂,
+absolute and percentage changes, a sensitivity curve with a baseline reference,
+scenario comparison bars, out-of-observed-range warnings, and CSV/PNG exports.
+The CSV exports the model name, selected feature, input/unit, prediction,
+scenario changes, MAE, and chronological train/test periods.
+
+**Interpretation:** This is a conditional *model-response* visualization, not
+causal impact estimation or a future operational forecast. Gross load and heat
+input can be correlated, and hypothetical input combinations may be physically
+infeasible even when each input falls within the observed individual ranges.
+The data and fitted-model input ranges are facility-specific. If the complete
+operational data are insufficient, the page displays an explanatory message.
+
+### Synthetic model checks
+
+From the project root:
+
+```powershell
+py -m unittest discover -s tests -v
+```
+
+These tests do not substitute for a live test using your imported CAMPD CSV.
+
+## CAMPD × TRACI 2.2 impact assessment
+
+Open **Impact Assessment** in the navigation (route `/traci/impacts`). Select
+**daily OR annual** CAMPD records, a TRACI impact category, and optional year,
+state, and facility filters. The application aggregates pollutant masses at the
+facility level (no double counting across daily and annual source tables),
+converts short tons to kg using **907.18474 kg/short ton**, and multiplies by
+verified TRACI 2.2 air-emission characterization factors. The output separates
+impact categories and their units, displays a top-facility chart with PNG
+export, and offers a detailed CSV of pollutant masses, factors, contributions,
+excluded inputs, and impact/MWh when gross load is positive.
+
+Import data as needed:
+
+```powershell
+py scripts/import_daily_csv.py
+py scripts/import_campd.py
+py scripts/import_traci.py
+py run.py
+```
+
+**WARNING:** Those importers may replace existing rows in their tables; back up
+`epa_data.db` first. The CSVs are deliberately excluded from Git. The included
+TRACI workbook contains an exact `NITROGEN OXIDES` row with CAS marker `x`,
+which is used as the explicit NOx mapping. The other exact mappings are
+CARBON DIOXIDE (124389) and SULFUR DIOXIDE (7446095). A missing factor is
+*excluded*, never approximated with a similar substance. Blank emissions are
+*unknown*, not zero. Totals with partial pollutant coverage should be treated
+as partial potential-impact indicators, not comprehensive environmental or
+human-health outcomes. Emissions × TRACI factors do not measure exposure,
+illness, or causality. Different impact categories must never be added.
+
+The chart uses Plotly.js from a CDN, so online access is required for the chart
+unless Plotly is bundled locally. The HTML table and CSV export work offline.

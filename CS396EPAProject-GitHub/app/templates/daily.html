@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Daily EPA Emissions Data</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+
+</head>
+
+<body>
+
+    <h1>epaData</h1>
+
+    <h2>Daily EPA Emissions Data</h2>
+
+    <nav class="page-nav" aria-label="Main navigation">
+        <a href="{{ url_for('main.home') }}">
+            Home
+        </a>
+
+        <a href="{{ url_for('main.index') }}">
+            Annual Emissions
+        </a>
+
+        <a href="{{ url_for('main.traci') }}">
+            TRACI 2.2
+        </a>
+            <a href="{{ url_for('main.traci_impacts') }}">Impact Assessment</a>
+
+        <a href="{{ url_for('main.upload') }}">
+            Upload Data
+        </a>
+        <span class="current-page" aria-current="page">Daily Data</span>
+            <a href="{{ url_for('main.predictions') }}">Predictions</a>
+    </nav>
+
+    <main class="page-content daily-content">
+        <section class="page-intro">
+            <p class="page-eyebrow">EPA DATA EXPLORER</p>
+            <h3>Daily emissions</h3>
+            <p>Filter daily records and track CO₂ emissions across time.</p>
+        </section>
+
+    <form
+        class="daily-search"
+        method="get"
+        action="{{ url_for('main.daily') }}"
+    >
+
+        <label for="facility">
+            Facility:
+        </label>
+
+        <input
+            type="text"
+            id="facility"
+            name="facility"
+            value="{{ facility }}"
+            placeholder="Facility name"
+        >
+
+        <div class="state-dropdown">
+
+            <details>
+
+                <summary>
+
+                    {% if states %}
+
+                        {{ states|length }} state(s) selected
+
+                    {% else %}
+
+                        Select states
+
+                    {% endif %}
+
+                </summary>
+
+                <div class="state-options">
+
+                    {% for s in available_states %}
+
+                        <label class="state-option">
+
+                            <input
+                                type="checkbox"
+                                name="state"
+                                value="{{ s }}"
+                                {% if s in states %}checked{% endif %}
+                            >
+
+                            {{ s }}
+
+                        </label>
+
+                    {% endfor %}
+
+                </div>
+
+            </details>
+
+        </div>
+
+        <label for="year">
+            Year:
+        </label>
+
+        <input
+            type="number"
+            id="year"
+            name="year"
+            value="{{ year }}"
+            placeholder="2026"
+            min="1900"
+            max="2100"
+        >
+
+        <label for="quarter">
+            Quarter:
+        </label>
+
+        <select
+            id="quarter"
+            name="quarter"
+        >
+
+            <option value="">
+                All
+            </option>
+
+            <option
+                value="1"
+                {% if quarter == '1' %}selected{% endif %}
+            >
+                Q1
+            </option>
+
+            <option
+                value="2"
+                {% if quarter == '2' %}selected{% endif %}
+            >
+                Q2
+            </option>
+
+            <option
+                value="3"
+                {% if quarter == '3' %}selected{% endif %}
+            >
+                Q3
+            </option>
+
+            <option
+                value="4"
+                {% if quarter == '4' %}selected{% endif %}
+            >
+                Q4
+            </option>
+
+        </select>
+
+        <label for="month">
+            Month:
+        </label>
+
+        <select
+            id="month"
+            name="month"
+        >
+
+            <option value="">
+                All
+            </option>
+
+            {% for m in range(1, 13) %}
+
+                <option
+                    value="{{ m }}"
+                    {% if month == m|string %}selected{% endif %}
+                >
+                    {{ m }}
+                </option>
+
+            {% endfor %}
+
+        </select>
+
+        <label for="day">
+            Day:
+        </label>
+
+        <input
+            type="date"
+            id="day"
+            name="day"
+            value="{{ day }}"
+        >
+
+        <label for="fuel">
+            Primary Fuel:
+        </label>
+
+        <select
+            id="fuel"
+            name="fuel"
+        >
+
+            <option value="">
+                All
+            </option>
+
+            {% for f in available_fuels %}
+
+                <option
+                    value="{{ f }}"
+                    {% if fuel == f %}selected{% endif %}
+                >
+                    {{ f }}
+                </option>
+
+            {% endfor %}
+
+        </select>
+
+        <label for="co2_min">
+            Minimum CO₂:
+        </label>
+
+        <input
+            type="number"
+            id="co2_min"
+            name="co2_min"
+            value="{{ co2_min }}"
+            placeholder="e.g. 1000"
+            step="any"
+        >
+
+        <label for="view">
+            View:
+        </label>
+
+        <select
+            id="view"
+            name="view"
+        >
+
+            <option
+                value="day"
+                {% if view == 'day' %}selected{% endif %}
+            >
+                Daily
+            </option>
+
+            <option
+                value="month"
+                {% if view == 'month' %}selected{% endif %}
+            >
+                Monthly
+            </option>
+
+            <option
+                value="quarter"
+                {% if view == 'quarter' %}selected{% endif %}
+            >
+                Quarterly
+            </option>
+
+            <option
+                value="year"
+                {% if view == 'year' %}selected{% endif %}
+            >
+                Yearly
+            </option>
+
+        </select>
+
+        <br><br>
+
+        <label for="description">
+            Describe your search:
+        </label>
+
+        <input
+            type="text"
+            id="description"
+            name="description"
+            value="{{ description }}"
+            placeholder="e.g. Find coal units in Kentucky in 2026"
+            size="55"
+        >
+
+        <button type="submit">
+            Search
+        </button>
+
+        <a href="{{ url_for('main.daily') }}">
+            Clear
+        </a>
+
+    </form>
+
+    <div class="result-summary" role="status" aria-live="polite">
+        <strong>{{ total }}</strong>
+        <span>matching record(s)</span>
+        <span class="result-page">Page {{ page }} of {{ total_pages }}</span>
+    </div>
+
+    <section class="descriptive-panel" aria-labelledby="descriptive-title">
+        <h3 id="descriptive-title">Descriptive Statistics</h3>
+        <p>Statistics are computed across <strong>all matching records</strong>, not just this page of results.</p>
+        <form method="get" action="{{ url_for('main.daily') }}" class="descriptive-selector">
+          {# Keep the currently selected filters while changing the statistic. #}
+          {% for key, vals in request.args.lists() %}
+            {% if key not in ('stat_variable', 'page') %}
+              {% for val in vals %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+            {% endif %}
+          {% endfor %}
+          <label for="stat_variable">Analyze:</label>
+          <select name="stat_variable" id="stat_variable">
+            <option value="co2_mass" {% if descriptive.variable == 'co2_mass' %}selected{% endif %}>CO₂ emissions</option>
+            <option value="so2_mass" {% if descriptive.variable == 'so2_mass' %}selected{% endif %}>SO₂ emissions</option>
+            <option value="nox_mass" {% if descriptive.variable == 'nox_mass' %}selected{% endif %}>NOₓ emissions</option>
+            <option value="gross_load" {% if descriptive.variable == 'gross_load' %}selected{% endif %}>Gross load</option>
+            <option value="heat_input" {% if descriptive.variable == 'heat_input' %}selected{% endif %}>Heat input</option>
+          </select>
+          <button type="submit">Update statistics</button>
+        </form>
+        {% if descriptive.stats %}
+          <p><strong>{{ descriptive.label }}</strong> ({{ descriptive.unit }})</p>
+          <div class="descriptive-grid">
+            {% for name, val in [
+              ('Valid values', descriptive.stats.count),
+              ('Missing values', descriptive.stats.missing),
+              ('Mean', descriptive.stats.mean),
+              ('Median', descriptive.stats.median),
+              ('Std. deviation', descriptive.stats.std),
+              ('Minimum', descriptive.stats.minimum),
+              ('Maximum', descriptive.stats.maximum),
+              ('Q1', descriptive.stats.q1),
+              ('Q3', descriptive.stats.q3),
+              ('IQR', descriptive.stats.iqr)
+            ] %}
+              <div class="descriptive-card"><span>{{ name }}</span><strong>{{ '{:,.2f}'.format(val) if val is not none else 'N/A' }}</strong></div>
+            {% endfor %}
+          </div>
+          <h4>Distribution of {{ descriptive.label|lower }}</h4>
+          <div class="descriptive-histogram" role="img" aria-label="Histogram of {{ descriptive.label }} by ten equal-width bins">
+            {% for bar in descriptive.histogram %}
+              <div class="descriptive-bin" title="{{ bar.label }} {{ descriptive.unit }}: {{ bar.count }} records">
+                <span class="descriptive-bar" style="height:{{ bar.height }}%"></span>
+                <span class="descriptive-bin-label">{{ loop.index }}</span>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="stat-note">Distribution: ten equal-width bins from {{ '{:,.2f}'.format(descriptive.stats.minimum) }} to {{ '{:,.2f}'.format(descriptive.stats.maximum) }} {{ descriptive.unit }}. Hover over a bar for its range and count.</p>
+        {% else %}
+          <p>No valid values found for this variable and filter selection.</p>
+        {% endif %}
+        <h4>Derived operating indicators</h4>
+        <div class="descriptive-grid">
+          <div class="descriptive-card"><span>CO₂ intensity (short tons/MWh)</span><strong>{{ '%.5f'|format(descriptive.indicators.co2_intensity) if descriptive.indicators.co2_intensity is not none else 'N/A' }}</strong></div>
+          <div class="descriptive-card"><span>Heat rate (MMBtu/MWh)</span><strong>{{ '%.3f'|format(descriptive.indicators.heat_rate) if descriptive.indicators.heat_rate is not none else 'N/A' }}</strong></div>
+        </div>
+        <p class="stat-note">Intensities use ratios of sums from records with positive gross load and available numerator values. Missing or zero-load measurements are excluded, not counted as zero.</p>
+        {% if descriptive.top_facilities %}
+        <h4>Top facilities by total CO₂ (selected filters)</h4>
+        <div class="descriptive-table-wrap"><table><thead><tr><th>Facility</th><th>State</th><th>Total CO₂ (short tons)</th></tr></thead><tbody>
+          {% for item in descriptive.top_facilities %}<tr><td>{{ item.facility }}</td><td>{{ item.state }}</td><td>{{ '{:,.2f}'.format(item.co2) }}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% endif %}
+    </section>
+
+    <section class="emissions-chart" aria-labelledby="emissions-chart-title">
+        <div class="emissions-chart-heading">
+            <div>
+                <h3 id="emissions-chart-title">CO₂ emissions over time</h3>
+                <p class="daily-download">
+                    Total CO₂ emissions by {{ emissions_chart.period }}
+                    for the selected filters.
+                </p>
+            </div>
+        </div>
+
+        {% if emissions_chart.bars %}
+            <div class="emissions-chart-scroll">
+                <svg
+                    class="emissions-chart-svg"
+                    viewBox="0 0 960 {{ emissions_chart.height }}"
+                    role="img"
+                    aria-labelledby="emissions-chart-title emissions-chart-description"
+                >
+                    <desc id="emissions-chart-description">
+                        CO₂ emissions in short tons, grouped by {{ emissions_chart.period }}.
+                        The highest value is {{ "%.2f"|format(emissions_chart.max) }} short tons.
+                    </desc>
+
+                    {% for tick in emissions_chart.ticks %}
+                        <line
+                            class="chart-gridline"
+                            x1="72"
+                            y1="{{ tick.y }}"
+                            x2="940"
+                            y2="{{ tick.y }}"
+                        ></line>
+                        <text
+                            class="chart-axis-label"
+                            x="64"
+                            y="{{ tick.y + 4 }}"
+                            text-anchor="end"
+                        >{{ tick.value }}</text>
+                    {% endfor %}
+
+                    {% for bar in emissions_chart.bars %}
+                        <rect
+                            class="chart-bar"
+                            x="{{ bar.x }}"
+                            y="{{ bar.y }}"
+                            width="{{ bar.width }}"
+                            height="{{ bar.height }}"
+                            rx="2"
+                        >
+                            <title>{{ bar.label }}: {{ bar.value }} short tons CO₂</title>
+                        </rect>
+                        {% if bar.show_label %}
+                            <text
+                                class="chart-axis-label chart-period-label"
+                                x="{{ bar.label_x }}"
+                                y="284"
+                                text-anchor="middle"
+                            >{{ bar.label }}</text>
+                        {% endif %}
+                    {% endfor %}
+                </svg>
+            </div>
+            <p class="chart-unit">CO₂ mass (short tons)</p>
+        {% else %}
+            <p class="chart-empty">No emissions data matches these filters.</p>
+        {% endif %}
+    </section>
+
+    {% if total > 0 %}
+
+        <p>
+
+            <a
+                href="{{ url_for(
+                    'main.download_daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    description=description
+                ) }}"
+            >
+                Download Results as CSV
+            </a>
+
+        </p>
+
+        <p class="sort-caption">
+            Sort by:
+        </p>
+
+        <div class="sort-links">
+
+            <a
+                href="{{ url_for(
+                    'main.daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    view=view,
+                    description=description,
+                    sort='date',
+                    direction='desc'
+                ) }}"
+            >
+                Date ↓
+            </a>
+
+            |
+
+            <a
+                href="{{ url_for(
+                    'main.daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    view=view,
+                    description=description,
+                    sort='facility',
+                    direction='asc'
+                ) }}"
+            >
+                Facility A-Z
+            </a>
+
+            |
+
+            <a
+                href="{{ url_for(
+                    'main.daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    view=view,
+                    description=description,
+                    sort='co2',
+                    direction='desc'
+                ) }}"
+            >
+                CO₂ ↓
+            </a>
+
+            |
+
+            <a
+                href="{{ url_for(
+                    'main.daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    view=view,
+                    description=description,
+                    sort='nox',
+                    direction='desc'
+                ) }}"
+            >
+                NOx ↓
+            </a>
+
+            |
+
+            <a
+                href="{{ url_for(
+                    'main.daily',
+                    facility=facility,
+                    state=states,
+                    year=year,
+                    quarter=quarter,
+                    month=month,
+                    day=day,
+                    fuel=fuel,
+                    co2_min=co2_min,
+                    view=view,
+                    description=description,
+                    sort='so2',
+                    direction='desc'
+                ) }}"
+            >
+                SO₂ ↓
+            </a>
+
+        </div>
+
+        <table>
+
+            <thead>
+
+                <tr>
+
+                    <th>State</th>
+                    <th>Facility</th>
+                    <th>Unit</th>
+
+                    {% if view == "day" %}
+
+                        <th>Date</th>
+
+                    {% elif view == "month" %}
+
+                        <th>Year</th>
+                        <th>Month</th>
+
+                    {% elif view == "quarter" %}
+
+                        <th>Year</th>
+                        <th>Quarter</th>
+
+                    {% elif view == "year" %}
+
+                        <th>Year</th>
+
+                    {% endif %}
+
+                    <th>Days</th>
+                    <th>Operating Time</th>
+                    <th>Gross Load</th>
+                    <th>Heat Input</th>
+                    <th>CO₂ Mass</th>
+                    <th>SO₂ Mass</th>
+                    <th>NOx Mass</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for row in rows %}
+
+                    <tr>
+
+                        <td>
+                            {{ row.state_code }}
+                        </td>
+
+                        <td>
+                            {{ row.facility_name }}
+                        </td>
+
+                        <td>
+                            {{ row.unit_id }}
+                        </td>
+
+                        {% if view == "day" %}
+
+                            <td>
+                                {{ row.date }}
+                            </td>
+
+                        {% elif view == "month" %}
+
+                            <td>
+                                {{ row.year }}
+                            </td>
+
+                            <td>
+                                {{ row.month }}
+                            </td>
+
+                        {% elif view == "quarter" %}
+
+                            <td>
+                                {{ row.year }}
+                            </td>
+
+                            <td>
+                                {{ row.quarter }}
+                            </td>
+
+                        {% elif view == "year" %}
+
+                            <td>
+                                {{ row.year }}
+                            </td>
+
+                        {% endif %}
+
+                        <td>
+                            {{ row.days }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.operating_time or 0
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.gross_load or 0
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.heat_input or 0
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.co2_mass or 0
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.so2_mass or 0
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ "%.2f"|format(
+                                row.nox_mass or 0
+                            ) }}
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+        {% if total_pages > 1 %}
+
+            <div class="pagination">
+
+                {% if page > 1 %}
+
+                    <a
+                        href="{{ url_for(
+                            'main.daily',
+                            facility=facility,
+                            state=states,
+                            year=year,
+                            quarter=quarter,
+                            month=month,
+                            day=day,
+                            fuel=fuel,
+                            co2_min=co2_min,
+                            view=view,
+                            description=description,
+                            sort=sort,
+                            direction=direction,
+                            page=page - 1
+                        ) }}"
+                    >
+                        Previous
+                    </a>
+
+                {% endif %}
+
+                <span>
+                    Page {{ page }} of {{ total_pages }}
+                </span>
+
+                {% if page < total_pages %}
+
+                    <a
+                        href="{{ url_for(
+                            'main.daily',
+                            facility=facility,
+                            state=states,
+                            year=year,
+                            quarter=quarter,
+                            month=month,
+                            day=day,
+                            fuel=fuel,
+                            co2_min=co2_min,
+                            view=view,
+                            description=description,
+                            sort=sort,
+                            direction=direction,
+                            page=page + 1
+                        ) }}"
+                    >
+                        Next
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+        {% endif %}
+
+    {% else %}
+
+        <p class="no-results">
+            No results found.
+        </p>
+
+    {% endif %}
+
+    </main>
+
+</body>
+
+</html>

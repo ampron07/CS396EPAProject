@@ -37,6 +37,7 @@
         <a href="{{ url_for('main.traci') }}">
             TRACI 2.2
         </a>
+            <a href="{{ url_for('main.traci_impacts') }}">Impact Assessment</a>
 
         <a href="{{ url_for('main.upload') }}">
             Upload Data
@@ -315,6 +316,71 @@
         <span>matching record(s)</span>
         <span class="result-page">Page {{ page }} of {{ total_pages }}</span>
     </div>
+
+    <section class="descriptive-panel" aria-labelledby="descriptive-title">
+        <h3 id="descriptive-title">Descriptive Statistics</h3>
+        <p>Statistics are computed across <strong>all matching records</strong>, not just this page of results.</p>
+        <form method="get" action="{{ url_for('main.daily') }}" class="descriptive-selector">
+          {# Keep the currently selected filters while changing the statistic. #}
+          {% for key, vals in request.args.lists() %}
+            {% if key not in ('stat_variable', 'page') %}
+              {% for val in vals %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+            {% endif %}
+          {% endfor %}
+          <label for="stat_variable">Analyze:</label>
+          <select name="stat_variable" id="stat_variable">
+            <option value="co2_mass" {% if descriptive.variable == 'co2_mass' %}selected{% endif %}>CO₂ emissions</option>
+            <option value="so2_mass" {% if descriptive.variable == 'so2_mass' %}selected{% endif %}>SO₂ emissions</option>
+            <option value="nox_mass" {% if descriptive.variable == 'nox_mass' %}selected{% endif %}>NOₓ emissions</option>
+            <option value="gross_load" {% if descriptive.variable == 'gross_load' %}selected{% endif %}>Gross load</option>
+            <option value="heat_input" {% if descriptive.variable == 'heat_input' %}selected{% endif %}>Heat input</option>
+          </select>
+          <button type="submit">Update statistics</button>
+        </form>
+        {% if descriptive.stats %}
+          <p><strong>{{ descriptive.label }}</strong> ({{ descriptive.unit }})</p>
+          <div class="descriptive-grid">
+            {% for name, val in [
+              ('Valid values', descriptive.stats.count),
+              ('Missing values', descriptive.stats.missing),
+              ('Mean', descriptive.stats.mean),
+              ('Median', descriptive.stats.median),
+              ('Std. deviation', descriptive.stats.std),
+              ('Minimum', descriptive.stats.minimum),
+              ('Maximum', descriptive.stats.maximum),
+              ('Q1', descriptive.stats.q1),
+              ('Q3', descriptive.stats.q3),
+              ('IQR', descriptive.stats.iqr)
+            ] %}
+              <div class="descriptive-card"><span>{{ name }}</span><strong>{{ '{:,.2f}'.format(val) if val is not none else 'N/A' }}</strong></div>
+            {% endfor %}
+          </div>
+          <h4>Distribution of {{ descriptive.label|lower }}</h4>
+          <div class="descriptive-histogram" role="img" aria-label="Histogram of {{ descriptive.label }} by ten equal-width bins">
+            {% for bar in descriptive.histogram %}
+              <div class="descriptive-bin" title="{{ bar.label }} {{ descriptive.unit }}: {{ bar.count }} records">
+                <span class="descriptive-bar" style="height:{{ bar.height }}%"></span>
+                <span class="descriptive-bin-label">{{ loop.index }}</span>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="stat-note">Distribution: ten equal-width bins from {{ '{:,.2f}'.format(descriptive.stats.minimum) }} to {{ '{:,.2f}'.format(descriptive.stats.maximum) }} {{ descriptive.unit }}. Hover over a bar for its range and count.</p>
+        {% else %}
+          <p>No valid values found for this variable and filter selection.</p>
+        {% endif %}
+        <h4>Derived operating indicators</h4>
+        <div class="descriptive-grid">
+          <div class="descriptive-card"><span>CO₂ intensity (short tons/MWh)</span><strong>{{ '%.5f'|format(descriptive.indicators.co2_intensity) if descriptive.indicators.co2_intensity is not none else 'N/A' }}</strong></div>
+          <div class="descriptive-card"><span>Heat rate (MMBtu/MWh)</span><strong>{{ '%.3f'|format(descriptive.indicators.heat_rate) if descriptive.indicators.heat_rate is not none else 'N/A' }}</strong></div>
+        </div>
+        <p class="stat-note">Intensities use ratios of sums from records with positive gross load and available numerator values. Missing or zero-load measurements are excluded, not counted as zero.</p>
+        {% if descriptive.top_facilities %}
+        <h4>Top facilities by total CO₂ (selected filters)</h4>
+        <div class="descriptive-table-wrap"><table><thead><tr><th>Facility</th><th>State</th><th>Total CO₂ (short tons)</th></tr></thead><tbody>
+          {% for item in descriptive.top_facilities %}<tr><td>{{ item.facility }}</td><td>{{ item.state }}</td><td>{{ '{:,.2f}'.format(item.co2) }}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% endif %}
+    </section>
 
     <section class="emissions-chart" aria-labelledby="emissions-chart-title">
         <div class="emissions-chart-heading">
